@@ -6,4 +6,4 @@ Po wyborze profilu npm, Maven, NuGet, Python, Unity UPM lub OCI udokumentuj rzec
 
 **Nie utożsamiaj** zielonego CI, zbudowanego artefaktu, podpisanego release, publikacji do registry oraz zweryfikowanego wdrożenia. Każdy etap wymaga odrębnego dowodu i uprawnień.
 
-Powiązania: [wydania](../releases.md), [supply-chain](../security/supply-chain.md), [runbook](../operations/runbook.md).
+Powiązania: [wydania](../releases.md), [supply-chain](../security/supply-chain.md), [runbook](../runbook.md).

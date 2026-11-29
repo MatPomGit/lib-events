@@ -6,7 +6,7 @@ Po pierwszej implementacji zapisz zweryfikowane polecenia budowania, instalacji 
 
 Rozdziel: walidację statyczną, build, test artefaktu, wydanie, publikację do registry i instalację konsumenta. Każdy etap ma własne dowody. `NOT_RUN` i `NOT_RELEASED` nie oznaczają `PASS`.
 
-Zobacz [instalację](../installation.md), [release](../releases.md), [kompatybilność](../compatibility.md) i [supply-chain](../security/supply-chain.md).
+Zobacz [instalację](installation.md), [release](releases.md), [kompatybilność](compatibility.md) i [supply-chain](security/supply-chain.md).
 
 ## Administracyjna bramka `main`
 
