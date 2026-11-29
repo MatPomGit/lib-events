@@ -14,4 +14,4 @@ source_version: 0.1.0
 next_action: verify_package_and_consumer_parity
 blockers:
   - run_local_tests
-  - confirm_license_and_publication_rights
+  - verify_third_party_rights_and_release_approval
