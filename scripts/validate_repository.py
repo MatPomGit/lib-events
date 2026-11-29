@@ -38,7 +38,7 @@ REQUIRED = (
     "docs/adr/README.md", "docs/adr/0001-contract.md",
     "docs/adr/0002-security-boundaries.md", "docs/adr/0003-supply-chain.md",
     "docs/security/threat-model.md", "docs/security/supply-chain.md",
-    "docs/security/incident-response.md", "docs/operations/runbook.md",
+    "docs/security/incident-response.md", "docs/runbook.md",
     "profiles/python/AGENTS.md", "profiles/npm/AGENTS.md",
     "profiles/maven/AGENTS.md", "profiles/nuget/AGENTS.md",
     "profiles/oci/AGENTS.md", "profiles/unity/AGENTS.md",

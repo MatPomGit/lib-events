@@ -22,7 +22,7 @@
     "docs/security/threat-model.md": 8500,
     "docs/security/supply-chain.md": 8500,
     "docs/security/incident-response.md": 7000,
-    "docs/operations/runbook.md": 8500,
+    "docs/runbook.md": 8500,
     "docs/adr/README.md": 5000,
     "docs/adr/0001-contract.md": 6500,
     "docs/adr/0002-security-boundaries.md": 6500,
