@@ -48,6 +48,11 @@ class StoragePolicyTests(unittest.TestCase):
         exec(compile(ast.Module(body=[node], type_ignores=[]), "<storage-linter>", "exec"), scope)
         lint = scope["storage_policy_errors"]
         cases = {
+            "- uses: gradle/actions/setup-gradle@v6\n  env:\n    cache-disabled: true": True,
+            "- uses: actions/setup-node@v6\n  env:\n    package-manager-cache: false": True,
+            "- uses: actions/setup-go@v6\n  with:\n    other:\n      cache: false": True,
+            "- uses: gradle/actions/setup-gradle@v6\n  with:\n    cache-disabled: true\n  env:\n    OTHER: value": False,
+            "- uses: actions/setup-go@v6\n  with:\n    cache: false\n    cache: true": True,
             "uses: actions/checkout@v4": False,
             "# uses: actions/upload-artifact@v4": False,
             "cache: false": False,

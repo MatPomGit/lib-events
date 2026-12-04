@@ -309,9 +309,30 @@ def storage_policy_errors(root):
                         if len(next_line) - len(next_line.lstrip()) <= base_indent:
                             break
                         block.append(next_line)
-                    safe_input = r"(?m)^\s*['\"]?" + re.escape(key) + r"['\"]?\s*:\s*['\"]?" + safe + r"['\"]?\s*(?:#.*)?$"
-                    if not re.search(safe_input, "\n".join(block), re.I):
-                        report(match, "implicit cache not disabled")
+                    # Only a direct input in the step's with mapping counts.
+                    field_indent = base_indent + 2
+                    with_header = re.compile(r"['\"]?with['\"]?\s*:\s*(?:#.*)?$")
+                    safe_input = re.compile(r"['\"]?" + re.escape(key) + r"['\"]?\s*:\s*['\"]?" + safe + r"['\"]?\s*(?:#.*)?$", re.I)
+                    input_key = re.compile(r"['\"]?" + re.escape(key) + r"['\"]?\s*:")
+                    with_count = 0
+                    in_with = False
+                    inputs = []
+                    child_indent = None
+                    for entry in block:
+                        depth = len(entry) - len(entry.lstrip())
+                        value = entry.strip()
+                        if depth == field_indent:
+                            in_with = bool(with_header.fullmatch(value))
+                            if in_with:
+                                with_count += 1
+                            child_indent = None
+                        elif in_with and depth > field_indent:
+                            if child_indent is None:
+                                child_indent = depth
+                            if depth == child_indent and input_key.match(value):
+                                inputs.append(value)
+                    if with_count != 1 or len(inputs) != 1 or not safe_input.fullmatch(inputs[0]):
+                        report(match, "implicit cache not disabled in with")
     return sorted(set(errors))
 
 
