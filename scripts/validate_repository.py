@@ -249,23 +249,70 @@ def check(root=ROOT, phase="scaffold"):
 
 
 def storage_policy_errors(root):
-    """Reject direct artifact/cache actions in the no-upload CI profile."""
+    """Conservative stdlib lint; not a sandbox or a complete YAML parser."""
     root = Path(root)
-    patterns = (
-        r"^\s*(?:-\s*)?uses:\s*['\"]?(?:actions/(?:upload-(?:pages-)?artifact|cache(?:/[^@\s]+)?)|softprops/action-gh-release)@",
-        r"^\s*cache:\s*['\"]?(?:pip(?:env)?|poetry|gradle|maven|npm|yarn|pnpm|true)\b",
-        r"^\s*cache-disabled:\s*['\"]?false\b",
-        r"^\s*name:\s*['\"]?site-visual-checks\b",
+    forbidden = re.compile(
+        r"actions/(?:upload-(?:pages-)?artifact|cache(?:/[\w-]+)?)@"
+        r"|softprops/action-gh-release@|@actions/(?:artifact|cache)\b"
+        r"|\bgh\s+release\s+(?:create|upload)\b"
+        r"|/actions/(?:artifacts|caches)\b|/releases(?:/|\b)"
+        r"|\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL|CACHE_URL)\b"
+        r"|\btype\s*=\s*gha\b|\bsite-visual-checks\b", re.I
     )
+    implicit = {
+        "gradle/actions/setup-gradle": ("cache-disabled", "true"),
+        "gradle/gradle-build-action": ("cache-disabled", "true"),
+        "actions/setup-node": ("package-manager-cache", "false"),
+        "actions/setup-go": ("cache", "false"),
+    }
+    settings = {"cache": "false", "cache-disabled": "true",
+                "package-manager-cache": "false"}
     errors = []
     for folder in (root / ".github/workflows", root / ".github/actions"):
         for path in sorted(folder.rglob("*")):
             if path.suffix not in (".yml", ".yaml") or not path.is_file():
                 continue
-            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if any(re.search(pattern, line, re.I) for pattern in patterns):
-                    errors.append(f"STORAGE: forbidden upload/cache {path.relative_to(root)}:{number}")
-    return errors
+            rel = path.relative_to(root)
+            source = path.read_text(encoding="utf-8")
+            # Ignore full-line comments, but scan strings, block scalars and
+            # flow mappings as well as ordinary block-style YAML.
+            source = "\n".join("" if line.lstrip().startswith("#") else line
+                               for line in source.splitlines())
+            def report(match, reason):
+                line = source.count("\n", 0, match.start()) + 1
+                errors.append(f"STORAGE: {reason} {rel}:{line}")
+            for match in forbidden.finditer(source):
+                report(match, "forbidden upload/cache")
+            for key, safe in settings.items():
+                pattern = r"(?<![\w-])['\"]?" + re.escape(key) + r"['\"]?\s*:\s*([^\n,}#\]]+)"
+                for match in re.finditer(pattern, source, re.I):
+                    if match.group(1).strip().lower() not in (safe, "'" + safe + "'", '"' + safe + '"'):
+                        report(match, "unsafe cache setting")
+            # Implicit cache actions need an explicit safe input in the
+            # same conventional block step. Reject unfamiliar layouts
+            # conservatively rather than granting an exception.
+            for action, (key, safe) in implicit.items():
+                for match in re.finditer(re.escape(action) + r"@", source, re.I):
+                    line_start = source.rfind("\n", 0, match.start()) + 1
+                    line_end = source.find("\n", match.end())
+                    line_end = len(source) if line_end < 0 else line_end
+                    line = source[line_start:line_end]
+                    if not re.match(r"\s*(?:-\s*)?['\"]?uses['\"]?\s*:", line):
+                        report(match, "implicit cache requires block step")
+                        continue
+                    indent = len(line) - len(line.lstrip())
+                    base_indent = indent if line.lstrip().startswith("-") else max(0, indent - 2)
+                    block = []
+                    for next_line in source[line_end:].splitlines():
+                        if not next_line.strip():
+                            continue
+                        if len(next_line) - len(next_line.lstrip()) <= base_indent:
+                            break
+                        block.append(next_line)
+                    safe_input = r"(?m)^\s*['\"]?" + re.escape(key) + r"['\"]?\s*:\s*['\"]?" + safe + r"['\"]?\s*(?:#.*)?$"
+                    if not re.search(safe_input, "\n".join(block), re.I):
+                        report(match, "implicit cache not disabled")
+    return sorted(set(errors))
 
 
 def main():
