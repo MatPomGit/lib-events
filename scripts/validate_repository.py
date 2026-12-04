@@ -248,12 +248,101 @@ def check(root=ROOT, phase="scaffold"):
     return errors
 
 
+def storage_policy_errors(root):
+    """Conservative stdlib lint; not a sandbox or a complete YAML parser."""
+    root = Path(root)
+    forbidden = re.compile(
+        r"actions/(?:upload-(?:pages-)?artifact|cache(?:/[\w-]+)?)@"
+        r"|softprops/action-gh-release@|@actions/(?:artifact|cache)\b"
+        r"|\bgh\s+release\s+(?:create|upload)\b"
+        r"|/actions/(?:artifacts|caches)\b|/releases(?:/|\b)"
+        r"|\bACTIONS_(?:RUNTIME_TOKEN|RESULTS_URL|CACHE_URL)\b"
+        r"|\btype\s*=\s*gha\b|\bsite-visual-checks\b", re.I
+    )
+    implicit = {
+        "gradle/actions/setup-gradle": ("cache-disabled", "true"),
+        "gradle/gradle-build-action": ("cache-disabled", "true"),
+        "actions/setup-node": ("package-manager-cache", "false"),
+        "actions/setup-go": ("cache", "false"),
+    }
+    settings = {"cache": "false", "cache-disabled": "true",
+                "package-manager-cache": "false"}
+    errors = []
+    for folder in (root / ".github/workflows", root / ".github/actions"):
+        for path in sorted(folder.rglob("*")):
+            if path.suffix not in (".yml", ".yaml") or not path.is_file():
+                continue
+            rel = path.relative_to(root)
+            source = path.read_text(encoding="utf-8")
+            # Ignore full-line comments, but scan strings, block scalars and
+            # flow mappings as well as ordinary block-style YAML.
+            source = "\n".join("" if line.lstrip().startswith("#") else line
+                               for line in source.splitlines())
+            def report(match, reason):
+                line = source.count("\n", 0, match.start()) + 1
+                errors.append(f"STORAGE: {reason} {rel}:{line}")
+            for match in forbidden.finditer(source):
+                report(match, "forbidden upload/cache")
+            for key, safe in settings.items():
+                pattern = r"(?<![\w-])['\"]?" + re.escape(key) + r"['\"]?\s*:\s*([^\n,}#\]]+)"
+                for match in re.finditer(pattern, source, re.I):
+                    if match.group(1).strip().lower() not in (safe, "'" + safe + "'", '"' + safe + '"'):
+                        report(match, "unsafe cache setting")
+            # Implicit cache actions need an explicit safe input in the
+            # same conventional block step. Reject unfamiliar layouts
+            # conservatively rather than granting an exception.
+            for action, (key, safe) in implicit.items():
+                for match in re.finditer(re.escape(action) + r"@", source, re.I):
+                    line_start = source.rfind("\n", 0, match.start()) + 1
+                    line_end = source.find("\n", match.end())
+                    line_end = len(source) if line_end < 0 else line_end
+                    line = source[line_start:line_end]
+                    if not re.match(r"\s*(?:-\s*)?['\"]?uses['\"]?\s*:", line):
+                        report(match, "implicit cache requires block step")
+                        continue
+                    indent = len(line) - len(line.lstrip())
+                    base_indent = indent if line.lstrip().startswith("-") else max(0, indent - 2)
+                    block = []
+                    for next_line in source[line_end:].splitlines():
+                        if not next_line.strip():
+                            continue
+                        if len(next_line) - len(next_line.lstrip()) <= base_indent:
+                            break
+                        block.append(next_line)
+                    # Only a direct input in the step's with mapping counts.
+                    field_indent = base_indent + 2
+                    with_header = re.compile(r"['\"]?with['\"]?\s*:\s*(?:#.*)?$")
+                    safe_input = re.compile(r"['\"]?" + re.escape(key) + r"['\"]?\s*:\s*['\"]?" + safe + r"['\"]?\s*(?:#.*)?$", re.I)
+                    input_key = re.compile(r"['\"]?" + re.escape(key) + r"['\"]?\s*:")
+                    with_count = 0
+                    in_with = False
+                    inputs = []
+                    child_indent = None
+                    for entry in block:
+                        depth = len(entry) - len(entry.lstrip())
+                        value = entry.strip()
+                        if depth == field_indent:
+                            in_with = bool(with_header.fullmatch(value))
+                            if in_with:
+                                with_count += 1
+                            child_indent = None
+                        elif in_with and depth > field_indent:
+                            if child_indent is None:
+                                child_indent = depth
+                            if depth == child_indent and input_key.match(value):
+                                inputs.append(value)
+                    if with_count != 1 or len(inputs) != 1 or not safe_input.fullmatch(inputs[0]):
+                        report(match, "implicit cache not disabled in with")
+    return sorted(set(errors))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", choices=("scaffold", "release"), default="scaffold")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     errors = check(args.root, args.phase)
+    errors.extend(storage_policy_errors(args.root))
     for error in errors:
         print("ERROR:", error)
     print(("FAIL" if errors else "PASS") + ": lib " + args.phase + " metadata/evidence checks")
