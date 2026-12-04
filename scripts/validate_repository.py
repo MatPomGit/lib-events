@@ -248,12 +248,33 @@ def check(root=ROOT, phase="scaffold"):
     return errors
 
 
+def storage_policy_errors(root):
+    """Reject direct artifact/cache actions in the no-upload CI profile."""
+    root = Path(root)
+    patterns = (
+        r"^\s*(?:-\s*)?uses:\s*['\"]?(?:actions/(?:upload-(?:pages-)?artifact|cache(?:/[^@\s]+)?)|softprops/action-gh-release)@",
+        r"^\s*cache:\s*['\"]?(?:pip(?:env)?|poetry|gradle|maven|npm|yarn|pnpm|true)\b",
+        r"^\s*cache-disabled:\s*['\"]?false\b",
+        r"^\s*name:\s*['\"]?site-visual-checks\b",
+    )
+    errors = []
+    for folder in (root / ".github/workflows", root / ".github/actions"):
+        for path in sorted(folder.rglob("*")):
+            if path.suffix not in (".yml", ".yaml") or not path.is_file():
+                continue
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if any(re.search(pattern, line, re.I) for pattern in patterns):
+                    errors.append(f"STORAGE: forbidden upload/cache {path.relative_to(root)}:{number}")
+    return errors
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--phase", choices=("scaffold", "release"), default="scaffold")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args()
     errors = check(args.root, args.phase)
+    errors.extend(storage_policy_errors(args.root))
     for error in errors:
         print("ERROR:", error)
     print(("FAIL" if errors else "PASS") + ": lib " + args.phase + " metadata/evidence checks")
